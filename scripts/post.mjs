@@ -25,15 +25,15 @@ function buildCardPage() {
   s = s.replace(mark, mark + 'window.__render=(it)=>{shown=[it];box.innerHTML=render(it,0)};');
   s += `
 <style>
-html,body{background:#eef0f2 !important}
+html,body{background:var(--bg) !important}
 .bar,.notes,.count,.cc .foot,.cc .memo{display:none !important}
 .wrap{max-width:none !important;padding:34px 30px 30px !important}
 header{margin-bottom:22px !important} header .htxt p{display:none}
-.post-tag{text-align:center;color:#6a7480;font-size:.78rem;margin:18px 0 0}
+.post-tag{text-align:center;color:var(--muted);font-size:.78rem;margin:18px 0 0}
 </style>
 <script>
 window.__show=(key)=>{
-  document.documentElement.dataset.theme='light';
+  document.documentElement.dataset.theme=window.__theme||'dark';
   const p=key.split(':');
   const it=p[0]==='ec'?{k:p[1],n:+p[2],b:p[1]}:{q:+p[1],b:Q[+p[1]].b};
   window.__render(it);
