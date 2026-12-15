@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<title>명언 쿠키</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:search" content="책 속 명언을 하루에 두 장씩 골라 보여 주는 한 페이지 서가입니다. 날짜마다 정해진 두 장이 나오고 다음 날 새 카드로 바뀝니다. 카드마다 개념 이름, 일상 장면 두 줄, 인물의 생각 풀이와 실제 명언이 있고, 국내·해외, 소설·시·에세이·철학·회고록·역사·교양 같은 책 종류 필터가 있습니다.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;600;700;900&family=Noto+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/* 레이아웃: 링크 모음 페이지처럼 가운데 좁은 기둥 하나. 프로필형 머리말 → 시리즈 책 카드(첫 권은 크게) → 오늘의 명언 3개 → 갈래별 책 카드 목록. 책 카드를 누르면 그 책의 명언이 카드 아래로 펼쳐짐 */
+:root{
+ --bg:#eef0f2; --paper:#ffffff; --ink:#1b2430; --muted:#6a7480; --line:#dde2e7;
+ --accent:#24467a; --accent-soft:#e3eaf4; --ribbon:#a8342f; --pill:#eceff2;
+ --f-quote:"Noto Serif KR","Nanum Myeongjo",serif;
+ --f-body:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+ --bg:#12161c; --paper:#1b2129; --ink:#e4e9ef; --muted:#97a3b1; --line:#2c3540;
+ --accent:#8fb0e3; --accent-soft:#1f2d42; --ribbon:#e07c74; --pill:#262e38; color-scheme:dark}}
+:root[data-theme="dark"]{
+ --bg:#12161c; --paper:#1b2129; --ink:#e4e9ef; --muted:#97a3b1; --line:#2c3540;
+ --accent:#8fb0e3; --accent-soft:#1f2d42; --ribbon:#e07c74; --pill:#262e38; color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.65}
+.wrap{max-width:560px;margin:0 auto;padding-block:40px 56px;
+ padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+ display:grid;gap:14px}
+header{display:flex;align-items:center;justify-content:center;gap:18px;margin:4px 0 12px;text-align:left}
+.cookie{flex:none;width:96px;height:auto;filter:drop-shadow(0 4px 8px rgb(120 70 10/.18))}
+.htxt{display:grid;gap:6px;min-width:0}
+@media (max-width:380px){header{gap:12px}.cookie{width:78px}}
+.avatar{width:76px;height:76px;border-radius:50%;background:var(--accent);color:var(--paper);display:grid;place-items:center;font-family:var(--f-quote);font-weight:800;font-size:1.7rem}
+h1{font-family:var(--f-quote);font-weight:900;font-size:1.9rem;letter-spacing:-.02em;line-height:1.15;margin:0}
+header p{margin:0;color:var(--muted);font-size:.88rem;line-height:1.6;max-width:30ch;word-break:keep-all;text-wrap:pretty}
+h2{margin:18px 0 0;text-align:center;font-size:.8rem;letter-spacing:.08em;color:var(--muted);font-weight:600}
+h2 small{display:block;letter-spacing:0;font-weight:400;font-size:.78rem}
+/* 링크형 책 카드 */
+.link{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;background:var(--paper);border-radius:16px;padding:16px 20px;text-align:center;box-shadow:0 1px 2px rgb(0 0 0/.06)}
+.link:hover{box-shadow:0 2px 10px rgb(0 0 0/.1)}
+.link:focus-visible,.btn:focus-visible,.copy:focus-visible,.more:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.link .t{display:block;font-weight:600;word-break:keep-all}
+.link .h{display:block;font-size:.86rem;color:var(--muted);margin-top:2px;word-break:keep-all}
+.link[aria-expanded="true"]{border-bottom-left-radius:4px;border-bottom-right-radius:4px}
+.pill{display:inline-block;font-size:.72rem;padding:2px 10px;border-radius:999px;background:var(--pill);color:var(--muted);font-weight:600;margin-bottom:8px}
+.pill.red{background:var(--ribbon);color:var(--paper)}
+.feat{padding:0;overflow:hidden}
+.cover{background:var(--accent);color:var(--paper);padding:34px 24px 30px;display:grid;gap:8px;justify-items:center}
+.cover .ser{font-size:.75rem;letter-spacing:.12em;opacity:.8}
+.cover .ct{font-family:var(--f-quote);font-weight:800;font-size:1.9rem;line-height:1.3}
+.cover .ca{font-size:.82rem;opacity:.85}
+.feat .txt{display:block;padding:16px 20px 18px}
+.feat .t{font-size:1.05rem}
+.list{display:grid;gap:10px}
+.link[hidden]{display:none}
+.more{all:unset;cursor:pointer;justify-self:center;font-size:.85rem;color:var(--accent);padding:6px 14px;border-radius:999px;background:var(--accent-soft);font-weight:600}
+/* 개념 카드: 번호·개념 / 원어·인물 / 일상 장면 / 풀이 — 옆으로 넘겨 봄 */
+.deck{display:grid;gap:8px;margin-top:-6px}
+.track{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding-bottom:2px}
+.track::-webkit-scrollbar{display:none}
+.cc{min-width:0;background:var(--paper);border-radius:16px;padding:20px 22px 16px;text-align:center;display:grid;gap:0;box-shadow:0 1px 2px rgb(0 0 0/.06);word-break:keep-all}
+.cc .src{margin:0 0 16px}
+.cc .foot{margin-top:16px;text-align:left}
+.cc h3{margin:0;font-size:1.28rem;font-weight:700;font-family:var(--f-body)}
+.cc .co{margin:2px 0 18px;font-family:var(--f-quote);font-size:.82rem;color:var(--muted)}
+.cc .sc{margin:0 0 18px;line-height:1.8}
+.cc .bd{margin:0;line-height:1.85}
+.cc .bd b{font-weight:700}
+.cc .cq{margin:18px 0 0;padding-top:14px;border-top:1px dashed var(--line);font-family:var(--f-quote);font-weight:700;font-size:.95rem;line-height:1.6}
+.cc .cq small{display:block;font-family:var(--f-body);font-weight:400;font-size:.75rem;color:var(--muted);margin-top:2px}
+.nav{display:flex;align-items:center;justify-content:center;gap:14px}
+.nav button{all:unset;cursor:pointer;width:44px;height:44px;border-radius:50%;background:var(--paper);display:grid;place-items:center;font-size:1.1rem;color:var(--ink)}
+.nav button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.nav span{font-size:.85rem;color:var(--muted);font-variant-numeric:tabular-nums;min-width:4em;text-align:center}
+.sub{margin:10px 0 0;text-align:center;font-size:.78rem;color:var(--muted);font-weight:600;letter-spacing:.04em}
+/* 명언 카드 */
+.quotes{display:grid;gap:10px;margin-top:-6px}
+.card{background:var(--paper);border-radius:16px;padding:20px 22px 16px;display:grid;gap:12px;min-width:0;box-shadow:0 1px 2px rgb(0 0 0/.06)}
+.quotes .card{border-top-left-radius:4px;border-top-right-radius:4px;border-left:3px solid var(--accent-soft)}
+.src{font-size:.8rem;color:var(--muted);word-break:keep-all;text-align:center}
+.src b{color:var(--ink);font-weight:600}
+.kr{display:inline-block;font-size:.68rem;padding:0 7px;border-radius:999px;background:var(--ribbon);color:var(--paper);font-weight:600;vertical-align:1px}
+.kr.tr{background:var(--accent)}
+blockquote{margin:0;font-family:var(--f-quote);font-weight:700;font-size:1.18rem;line-height:1.65;text-wrap:pretty;word-break:keep-all;text-align:center}
+.orig{margin:-6px 0 0;font-size:.8rem;color:var(--muted);font-style:italic;word-break:break-word;text-align:center}
+.who{margin:0;font-size:.9rem;font-weight:600;text-align:center}
+.who small{font-weight:400;color:var(--muted)}
+.kind{display:inline-block;font-size:.7rem;padding:1px 8px;border-radius:999px;background:var(--pill);color:var(--muted);margin-left:6px;vertical-align:1px;font-weight:500}
+.story{margin:0;word-break:keep-all;line-height:1.75;font-size:.92rem;color:var(--ink)}
+.label{display:block;font-size:.7rem;letter-spacing:.06em;color:var(--accent);font-weight:600;margin-bottom:2px}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center;border-top:1px dashed var(--line);padding-top:10px}
+.foot a{font-size:.8rem;color:var(--muted)}
+.copy{all:unset;cursor:pointer;font-size:.78rem;padding:4px 12px;border-radius:999px;background:var(--pill);color:var(--ink)}
+/* 오늘의 명언 */
+.bar{display:grid;gap:10px;justify-items:center}
+.btn{all:unset;box-sizing:border-box;cursor:pointer;width:100%;text-align:center;padding:14px 18px;border-radius:16px;font-weight:600;background:var(--accent);color:var(--paper)}
+.btn:hover{filter:brightness(1.1)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.chips button{all:unset;cursor:pointer;padding:5px 12px;border-radius:999px;font-size:.82rem;color:var(--muted);background:var(--paper)}
+.chips button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.chips button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.cards{display:grid;gap:10px}
+.count{font-size:.8rem;color:var(--muted);text-align:center;font-variant-numeric:tabular-nums;word-break:keep-all}
+footer{margin-top:14px;font-size:.78rem;color:var(--muted);text-align:center;word-break:keep-all}
+.memo-btn{all:unset;cursor:pointer;font-size:.78rem;padding:4px 12px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:600;margin-left:auto}
+.foot .copy{margin-left:6px}
+.memo{display:grid;gap:8px;margin-top:12px;text-align:left}
+.memo[hidden]{display:none}
+.memo textarea{box-sizing:border-box;width:100%;min-height:84px;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;font-size:.9rem;line-height:1.6;background:var(--bg);color:var(--ink)}
+.memo textarea:focus{outline:2px solid var(--accent);outline-offset:0}
+.memo .row{display:flex;gap:8px;align-items:center;justify-content:flex-end}
+.memo .ok{font-size:.78rem;color:var(--muted);margin-right:auto}
+.save{all:unset;cursor:pointer;font-size:.82rem;padding:6px 16px;border-radius:999px;background:var(--accent);color:var(--paper);font-weight:600}
+.save:focus-visible,.memo-btn:focus-visible,.nbtn:focus-visible,.ndel:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.nbtn{all:unset;box-sizing:border-box;cursor:pointer;width:100%;text-align:center;padding:11px 18px;border-radius:16px;font-weight:600;background:var(--paper);color:var(--accent);box-shadow:0 1px 2px rgb(0 0 0/.06)}
+.notes{display:grid;gap:10px}
+.notes[hidden]{display:none}
+.notes h2{margin:4px 0 0}
+.note{background:var(--paper);border-radius:16px;padding:16px 20px;display:grid;gap:6px;box-shadow:0 1px 2px rgb(0 0 0/.06);word-break:keep-all}
+.note .nd{font-size:.76rem;color:var(--muted);display:flex;justify-content:space-between;gap:8px;align-items:center}
+.note .nt{margin:0;font-weight:700}
+.note .nq{margin:0;font-family:var(--f-quote);font-weight:600;font-size:.92rem;line-height:1.6}
+.note .nw{margin:0;font-size:.76rem;color:var(--muted)}
+.note .nm{margin:4px 0 0;padding:8px 12px 10px;border-radius:10px;background:var(--accent-soft);font-size:.9rem}
+.note .nmd{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.74rem;color:var(--muted);margin-bottom:2px}
+.note .nmt{margin:0;white-space:pre-wrap;line-height:1.65}
+.ndel{all:unset;cursor:pointer;font-size:.74rem;color:var(--muted);padding:2px 8px;border-radius:999px;background:var(--pill)}
+.nempty{text-align:center;color:var(--muted);font-size:.86rem;margin:6px 0}
+@media (prefers-reduced-motion:no-preference){.card{animation:pull .3s ease both}}
+@keyframes pull{from{transform:translateY(6px)}to{transform:none}}
+.today{margin:0;text-align:center;padding:12px 18px;border-radius:16px;background:#fff6e8;border:1px solid #f0d9b5;font-size:14px;color:#7a5a3a;font-weight:600}
+.npg{display:flex;align-items:center;justify-content:center;gap:14px;font-size:14px;color:#6b6b6b}
+.npg button{all:unset;cursor:pointer;padding:8px 14px;border-radius:12px;background:#fff;border:1px solid #e3e3e3;font-weight:600}
+.npg button:disabled{opacity:.35;cursor:default}
+body.notes-mode #cards,body.notes-mode #draw,body.notes-mode .chips{display:none}
+.share{all:unset;cursor:pointer;font-size:.78rem;padding:4px 12px;border-radius:999px;background:var(--pill);color:var(--ink);margin-left:6px}
+.share:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+
+<div class="wrap">
+ <header>
+  <svg class="cookie" viewBox="0 0 120 110" aria-hidden="true">
+   <defs>
+    <radialGradient id="ck" cx=".42" cy=".38" r=".7"><stop offset="0" stop-color="#f3c37a"/><stop offset=".55" stop-color="#e4a457"/><stop offset="1" stop-color="#c97a33"/></radialGradient>
+    <linearGradient id="nt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a4a17" stop-opacity=".55"/><stop offset="1" stop-color="#8a4a17" stop-opacity="0"/></linearGradient>
+   </defs>
+   <path d="M26 97 C8 80 6 46 24 28 C36 16 50 12 62 13 C80 15 98 29 104 51 C110 72 105 89 95 97 C86 99 79 91 74 79 C70 67 67 53 61 44 C55 53 52 69 48 80 C43 92 35 100 26 97 Z" fill="url(#ck)" stroke="#b8692a" stroke-width="1.6" stroke-opacity=".55"/>
+   <path d="M61 44 C67 53 70 69 74 79 C76 84 78 88 81 91 C72 84 67 66 61 51 C56 66 51 84 43 92 C47 86 50 74 52 65 C55 56 57 49 61 44 Z" fill="url(#nt)"/>
+   <path d="M28 44 C34 30 46 22 58 20" fill="none" stroke="#fbe3b4" stroke-width="3.2" stroke-linecap="round" opacity=".55"/>
+   <g fill="#b06a2c" opacity=".35"><circle cx="40" cy="40" r=".9"/><circle cx="47" cy="33" r=".9"/><circle cx="56" cy="28" r=".9"/><circle cx="72" cy="30" r=".9"/><circle cx="80" cy="36" r=".9"/><circle cx="86" cy="45" r=".9"/><circle cx="34" cy="52" r=".9"/><circle cx="44" cy="58" r=".9"/><circle cx="80" cy="58" r=".9"/><circle cx="88" cy="66" r=".9"/><circle cx="30" cy="66" r=".9"/><circle cx="38" cy="74" r=".9"/><circle cx="84" cy="78" r=".9"/><circle cx="52" cy="42" r=".9"/><circle cx="70" cy="44" r=".9"/></g>
+  </svg>
+  <div class="htxt">
+   <h1>명언 쿠키</h1>
+   <p>포춘쿠키를 깨듯 눌러 보세요. 책 속 철학자와 작가, 위인들의 명언 두 개가 매일 당신에게 도착합니다.</p>
+  </div>
+ </header>
+ <div class="bar">
+  <button class="btn" id="draw" type="button">다른 2개 뽑기</button>
+  <button class="nbtn" id="notesBtn" type="button" aria-expanded="false">나의 노트</button>
+  <div class="chips" role="group" aria-label="책 범위">
+   <button type="button" data-f="all" aria-pressed="true">전체</button>
+   <button type="button" data-f="kr" aria-pressed="false">국내</button>
+   <button type="button" data-f="intl" aria-pressed="false">해외</button>
+  </div>
+  <div class="chips" role="group" aria-label="책 종류">
+   <button type="button" data-e="all" aria-pressed="true">모든 종류</button>
+   <button type="button" data-e="소설" aria-pressed="false">소설</button>
+   <button type="button" data-e="시" aria-pressed="false">시</button>
+   <button type="button" data-e="에세이" aria-pressed="false">에세이</button>
+   <button type="button" data-e="철학·종교" aria-pressed="false">철학·종교</button>
+   <button type="button" data-e="회고록·자서전" aria-pressed="false">회고록·자서전</button>
+   <button type="button" data-e="역사·전쟁" aria-pressed="false">역사·전쟁</button>
+   <button type="button" data-e="교양·자기계발" aria-pressed="false">교양·자기계발</button>
+  </div>
+ </div>
+ <section class="notes" id="notes" hidden aria-label="나의 노트"><h2>나의 노트<small>명언 아래에 남긴 메모가 날짜와 함께 모여요. 나만 볼 수 있어요.</small></h2><div id="noteList"></div></section>
+ <main class="cards" id="cards" aria-live="polite"></main>
+ <p class="count" id="count" hidden></p>
+</div>
+
+<script src="data.js"></script>
+<script src="eclipse.js"></script>
+<script src="curated.js"></script>
+<script>
+{
+const box=document.getElementById('cards'), cnt=document.getElementById('count');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const bold=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+const badge=bk=>bk.kr?'<span class="kr">한국 저자</span>':bk.tr?'<span class="kr tr">번역서</span>':'';
+const byBook={}; Q.forEach((x,i)=>(byBook[x.b]=byBook[x.b]||[]).push(i));
+const bookUrl=k=>{const i=(byBook[k]||[])[0];return i!=null?Q[i].src:'#'};
+/* 뽑기 대상: 골라 둔 명언(CUR) + 이클립스 개념 카드(EC) */
+const ITEMS=[...Object.keys(CUR).map(i=>({q:+i,b:Q[+i].b})),...Object.keys(EC).flatMap(k=>EC[k].map((_,n)=>({k,n,b:k})))];
+let order=[], pos=0, filt='all', era='all';
+const ok=it=>{const bk=BOOKS[it.b];
+ return (filt==='all'||(filt==='kr')===!!(bk.kr||bk.tr))&&(era==='all'||bk.g===era)};
+const pool=()=>ITEMS.filter(ok);
+/* 하루 2개: 날짜(이 기기 기준)와 고른 범위로 정해지는 순서라서, 같은 날엔 다시 열어도 같은 쿠키가 나옴 */
+const dayKey=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+function rng(str){let h=1779033703^str.length;for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19}
+ return ()=>{h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);h^=h>>>16;return (h>>>0)/4294967296}}
+function shuffle(){order=pool();const R=rng(dayKey()+'|'+filt+'|'+era);for(let i=order.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[order[i],order[j]]=[order[j],order[i]]}pos=0}
+const foot=u=>`<div class="foot"><a href="${u}" target="_blank" rel="noopener">인용 확인하기 ↗</a><button class="memo-btn" type="button" aria-expanded="false">메모</button><button class="copy" type="button">복사</button><button class="share" type="button">받기</button></div><div class="memo" hidden><textarea maxlength="2000" placeholder="이 명언을 읽고 떠오른 생각을 적어 보세요." aria-label="메모"></textarea><div class="row"><span class="ok" aria-live="polite"></span><button class="save" type="button">나의 노트에 저장</button></div></div>`;
+function render(it,n){
+ const bk=BOOKS[it.b], head=`<p class="src">《<b>${esc(bk.t)}</b>》 ${esc(bk.a)} · ${bk.y} ${badge(bk)}</p>`;
+ if(it.k){const c=EC[it.k][it.n];
+  return `<article class="cc" data-n="${n}">${head}<h3>${esc(c.t)}</h3><p class="co">${esc(c.o)}</p><p class="sc">${esc(c.s[0])}<br>${esc(c.s[1])}</p><p class="bd">${bold(c.b)}</p>${c.q?`<p class="cq">“${esc(c.q)}”<small>${esc(c.o.split(' · ').pop())}</small></p>`:''}${foot(bookUrl(it.k))}</article>`;}
+ const x=Q[it.q], [t,s1,s2,b]=CUR[it.q];
+ return `<article class="cc" data-n="${n}">${head}<h3>${esc(t)}</h3><p class="co">${esc(x.w)}${x.wd?` · ${esc(x.wd)}`:''}</p><p class="sc">${esc(s1)}<br>${esc(s2)}</p><p class="bd">${bold(b)}</p><p class="cq">“${esc(x.q)}”${x.o?`<small style="font-style:italic">${esc(x.o)}</small>`:''}</p>${foot(x.src)}</article>`;
+}
+function textOf(it){
+ const bk=BOOKS[it.b], Qt=t=>`“${t.replace(/\*\*/g,'').replace(/[“”]/g,'"')}”`;
+ if(it.k){const c=EC[it.k][it.n];
+  return [`“${c.t}”`,`(${c.o})`,'',Qt(c.s.join(' ')),'',Qt(c.b),...(c.q?['',`${Qt(c.q)} — ${c.o.split(' · ').pop()}`]:[]),'',`《${bk.t}》 ${bk.a}`].join('\n');}
+ const x=Q[it.q], c=CUR[it.q];
+ return [`“${c[0]}”`,'',Qt(c[1]+' '+c[2]),'',Qt(c[3]),'',`${Qt(x.q)} — ${x.w}`,'',`《${bk.t}》 ${bk.a}`].join('\n');
+}
+let shown=[];
+function draw(){
+ shown=[]; const need=Math.min(2,pool().length);
+ if(!need){box.innerHTML='<p class="count">이 조합에는 카드가 없어요.</p>';cnt.textContent='';return;}
+ while(shown.length<need){ if(pos>=order.length) shuffle(); const it=order[pos++]; if(!shown.includes(it)) shown.push(it); }
+ box.innerHTML=shown.map(render).join('');
+ cnt.textContent=`지금 고른 범위의 카드 ${pool().length}장 가운데 ${need}장`;
+}
+document.getElementById('draw').addEventListener('click',draw);
+/* 복사 = 카드 한 장을 이미지(PNG)로 만들어 클립보드에. 안 되면 이미지 파일로 저장 */
+const SANS='"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif', SERIF='"Noto Serif KR","Nanum Myeongjo",serif';
+function partsOf(it){const bk=BOOKS[it.b];
+ if(it.k){const c=EC[it.k][it.n];return {bt:bk.t,ba:bk.a+' · '+bk.y,t:c.t,co:c.o,s:c.s,b:c.b,q:c.q||'',o:c.q?c.o.split(' · ').pop():''}}
+ const x=Q[it.q],c=CUR[it.q];return {bt:bk.t,ba:bk.a+' · '+bk.y,t:c[0],co:x.w+(x.wd?' · '+x.wd:''),s:[c[1],c[2]],b:c[3],q:x.q,o:x.o||''}}
+function wrapRuns(ctx,runs,maxW){
+ const toks=[];for(const r of runs){const ws=r.text.split(/(\s+)/);for(const w of ws){if(!w)continue;toks.push({text:w,font:r.font,color:r.color,sp:/^\s+$/.test(w)})}}
+ const lines=[];let cur=[],w=0;
+ const push=()=>{while(cur.length&&cur[cur.length-1].sp){w-=cur.pop().w}if(cur.length)lines.push({runs:cur,w});cur=[];w=0};
+ for(const t of toks){ctx.font=t.font;t.w=ctx.measureText(t.text).width;
+  if(t.sp&&!cur.length)continue;
+  if(!t.sp&&w+t.w>maxW&&cur.length)push();
+  if(!t.sp&&t.w>maxW){for(const ch of [...t.text]){ctx.font=t.font;const cw=ctx.measureText(ch).width;if(w+cw>maxW&&cur.length)push();cur.push({text:ch,font:t.font,color:t.color,w:cw});w+=cw}continue}
+  cur.push(t);w+=t.w}
+ push();return lines}
+async function cardImage(it){
+ await Promise.all(['400 16px','700 16px'].map(f=>document.fonts.load(f+' "Noto Sans KR"','가'))).catch(()=>{});
+ await Promise.all(['600 16px','700 16px'].map(f=>document.fonts.load(f+' "Noto Serif KR"','가'))).catch(()=>{});
+ const P=partsOf(it), S=2, W=430, M=24, PAD=24, IW=W-2*M-2*PAD;
+ const CS=getComputedStyle(document.documentElement), V=(k,d)=>(CS.getPropertyValue(k)||'').trim()||d;
+ const BG=V('--bg','#eef0f2'), PAPER=V('--paper','#ffffff'), INK=V('--ink','#1b2430'), MUT=V('--muted','#6a7480'), LINE=V('--line','#dde2e7'), ACC=V('--accent','#24467a');
+ const cv=document.createElement('canvas'), ctx=cv.getContext('2d');
+ const F=(w,px,fam,it)=>`${it?'italic ':''}${w} ${px}px ${fam}`;
+ const ops=[];let y=M+22;
+ const para=(runs,px,lh,gapAfter)=>{const ls=wrapRuns(ctx,runs,IW);for(const l of ls){ops.push({t:'line',l,y:y+px});y+=px*lh}y+=gapAfter};
+ const rule=g=>{ops.push({t:'rule',y:y});y+=g};
+ para([{text:'《'+P.bt+'》',font:F(600,12,SANS),color:INK},{text:'  '+P.ba,font:F(400,12,SANS),color:MUT}],12,1.6,20);
+ para([{text:P.t,font:F(700,20,SANS),color:INK}],20,1.35,2);
+ para([{text:P.co,font:F(500,13,SERIF),color:MUT}],13,1.6,22);
+ for(const s of P.s) para([{text:s,font:F(400,15,SANS),color:INK}],15,1.8,0);
+ y+=16;
+ const br=[];P.b.split(/(\*\*.+?\*\*)/).forEach(p=>{if(!p)return;const bo=/^\*\*/.test(p);br.push({text:bo?p.slice(2,-2):p,font:F(bo?700:400,15,SANS),color:INK})});
+ para(br,15,1.85,14);
+ if(P.q){rule(16);para([{text:'“'+P.q.replace(/[“”]/g,'"')+'”',font:F(700,15,SERIF),color:INK}],15,1.6,2);
+  if(P.o)para([{text:P.o,font:F(400,12,SANS,1),color:MUT}],12,1.6,0);y+=12}
+ rule(16);
+ ops.push({t:'brand',y:y+12});y+=22;
+ const H=Math.ceil(y+PAD/2+M);
+ cv.width=W*S;cv.height=H*S;ctx.scale(S,S);
+ ctx.fillStyle=BG;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle=PAPER;ctx.beginPath();ctx.roundRect?ctx.roundRect(M,M,W-2*M,H-2*M,16):ctx.rect(M,M,W-2*M,H-2*M);ctx.fill();
+ ctx.textBaseline='alphabetic';
+ for(const o of ops){
+  if(o.t==='line'){let x=M+PAD+(IW-o.l.w)/2;for(const r of o.l.runs){ctx.font=r.font;ctx.fillStyle=r.color;ctx.fillText(r.text,x,o.y-3);x+=r.w}}
+  else if(o.t==='rule'){ctx.strokeStyle=LINE;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(M+PAD,o.y+.5);ctx.lineTo(W-M-PAD,o.y+.5);ctx.stroke();ctx.setLineDash([])}
+  else {ctx.textAlign='left';ctx.font=F(700,12,SANS);ctx.fillStyle=ACC;ctx.fillText('🥠 명언 쿠키',M+PAD,o.y);
+   ctx.textAlign='right';ctx.font=F(400,12,SANS);ctx.fillStyle=MUT;ctx.fillText('오늘 나에게 온 문장',W-M-PAD,o.y);ctx.textAlign='left'}
+ }
+ return new Promise(r=>cv.toBlob(r,'image/png'));
+}
+window.cardImage=(n)=>cardImage(shown[n]);
+const pre=new Map(); function prebuild(){for(const it of shown){if(!pre.has(it))cardImage(it).then(bl=>{if(bl)pre.set(it,bl)}).catch(()=>{})}}
+setTimeout(prebuild,300); document.getElementById('draw').addEventListener('click',()=>setTimeout(prebuild,50)); document.querySelectorAll('.chips button').forEach(x=>x.addEventListener('click',()=>setTimeout(prebuild,50)));
+let dl=null; if(window.claude&&claude.use) claude.use('downloads').then(x=>{dl=x}).catch(()=>{});
+async function saveFile(blob){ if(dl){await dl.save({filename:'명언쿠키.png',data:blob});return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='명언쿠키.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+/* 공유: 휴대폰이면 공유 창(카톡 등)으로, 안 되면 이미지 파일로 저장 */
+box.addEventListener('click',async e=>{
+ const b=e.target.closest('.share'); if(!b) return;
+ const it=shown[+b.closest('.cc').dataset.n], done=t=>{b.textContent=t;setTimeout(()=>b.textContent='받기',1800)};
+ let blob=pre.get(it); if(!blob){b.textContent='만드는 중…';blob=await cardImage(it)}
+ const file=new File([blob],'명언쿠키.png',{type:'image/png'});
+ try{ if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});done('보냈어요');return} }
+ catch(err){ if(err&&err.name==='AbortError'){done('받기');return} console.warn('share failed',err) }
+ try{await saveFile(blob);done('이미지 저장됨')}catch(e2){console.warn('save failed',e2);done(e2&&e2.code==='declined'?'받기':'받기 실패')}
+});
+box.addEventListener('click',e=>{
+ const b=e.target.closest('.copy'); if(!b) return;
+ const it=shown[+b.closest('.cc').dataset.n], done=t=>{b.textContent=t;setTimeout(()=>b.textContent='복사',1800)};
+ /* 카드를 그릴 때 미리 만들어 둔 이미지가 있으면 그것을 바로 넣음(브라우저가 클릭 직후의 복사만 허용하는 경우 대비) */
+ const ready=pre.get(it), blobP=ready?Promise.resolve(ready):cardImage(it);
+ b.textContent='복사 중…';
+ let p;
+ try{ if(!navigator.clipboard||!window.ClipboardItem) throw new Error('no clipboard');
+  const item=new ClipboardItem({'image/png':ready||blobP});
+  p=Promise.race([navigator.clipboard.write([item]),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),5000))]) }catch(err){ p=Promise.reject(err) }
+ p.then(()=>done('이미지 복사됨')).catch(async err=>{console.warn('image copy failed',err);try{await saveFile(await blobP);done('이미지 저장됨')}catch(e2){console.warn('save failed',e2);done('복사 실패')}});
+});
+document.querySelectorAll('.chips button').forEach(b=>b.addEventListener('click',()=>{
+ if(b.dataset.f) filt=b.dataset.f; else era=b.dataset.e;
+ b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b)); shuffle(); draw();
+}));
+/* 나의 노트: 로그인한 사람은 db의 개인 공간(나만 읽음), 아니면 이 기기에 저장 */
+const LS='quoteCookieNotes';
+let notes=[], store=null;
+const fmt=t=>{const d=new Date(t),w='일월화수목금토'[d.getDay()],p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}.${p(d.getMonth()+1)}.${p(d.getDate())} (${w}) ${p(d.getHours())}:${p(d.getMinutes())}`};
+function noteOf(it){const bk=BOOKS[it.b];
+ if(it.k){const c=EC[it.k][it.n];return {key:'e:'+it.k+':'+it.n,t:c.t,q:c.q||c.b.replace(/\*\*/g,''),w:c.o.split(' · ').pop(),bt:bk.t,ba:bk.a}}
+ const x=Q[it.q];return {key:'q:'+it.q,t:CUR[it.q][0],q:x.q,w:x.w,bt:bk.t,ba:bk.a}}
+const nl=document.getElementById('noteList'), nsec=document.getElementById('notes'), nbtn=document.getElementById('notesBtn');
+let npage=0;
+function renderNotes(){
+ nbtn.textContent=!nsec.hidden?'← 명언 쿠키로 돌아가기':notes.length?`나의 노트 (${notes.length})`:'나의 노트';
+ nl.replaceChildren();
+ if(!notes.length){const p=document.createElement('p');p.className='nempty';p.textContent='아직 남긴 메모가 없어요. 명언 카드의 ‘메모’를 눌러 첫 기록을 남겨 보세요.';nl.append(p);return}
+ const groups=new Map();
+ /* 노트도 쿠키처럼 2개씩: 이전·다음으로 넘김 */
+ for(const n of notes){const k=n.key||n.q;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(n)}
+ const all=[...groups.values()], pages=Math.ceil(all.length/2); if(npage>=pages) npage=pages-1; if(npage<0) npage=0;
+ for(const list of all.slice(npage*2,npage*2+2)){
+  const f=list[0], a=document.createElement('article');a.className='note';
+  const d=document.createElement('div');d.className='nd';
+  const ds=document.createElement('span');ds.textContent=`메모 ${list.length}개`;d.append(ds);
+  const t=document.createElement('p');t.className='nt';t.textContent=f.t||'';
+  const q=document.createElement('p');q.className='nq';q.textContent='“'+(f.q||'')+'”';
+  const w=document.createElement('p');w.className='nw';w.textContent=`${f.w||''} · 《${f.bt||''}》 ${f.ba||''}`;
+  a.append(d,t,q,w);
+  for(const n of list){
+   const m=document.createElement('div');m.className='nm';
+   const top=document.createElement('div');top.className='nmd';
+   const md=document.createElement('span');md.textContent=fmt(n.at);
+   const del=document.createElement('button');del.className='ndel';del.type='button';del.textContent='지우기';del.setAttribute('aria-label',fmt(n.at)+' 메모 지우기');del.onclick=()=>removeNote(n.id);
+   top.append(md,del);
+   const body=document.createElement('p');body.className='nmt';body.textContent=n.memo||'';
+   m.append(top,body);a.append(m);
+  }
+  nl.append(a);
+ }
+ if(pages>1){const pg=document.createElement('div');pg.className='npg';
+  const pv=document.createElement('button');pv.type='button';pv.textContent='← 이전';pv.disabled=npage===0;pv.onclick=()=>{npage--;renderNotes()};
+  const info=document.createElement('span');info.textContent=`${npage+1} / ${pages}`;
+  const nx=document.createElement('button');nx.type='button';nx.textContent='다음 →';nx.disabled=npage>=pages-1;nx.onclick=()=>{npage++;renderNotes()};
+  pg.append(pv,info,nx);nl.append(pg)}
+}
+const local={
+ load(){try{notes=JSON.parse(localStorage.getItem(LS)||'[]')}catch(e){notes=[]}notes.sort((a,b)=>b.at-a.at);renderNotes()},
+ async add(n){notes.unshift(n);try{localStorage.setItem(LS,JSON.stringify(notes))}catch(e){}renderNotes()},
+ async del(id){notes=notes.filter(x=>x.id!==id);try{localStorage.setItem(LS,JSON.stringify(notes))}catch(e){}renderNotes()}
+};
+async function addNote(n){n.id='n'+n.at.toString(36)+Math.random().toString(36).slice(2,6);await (store||local).add(n)}
+async function removeNote(id){await (store||local).del(id)}
+local.load();
+(async()=>{try{
+ if(!window.claude||!claude.use) return;
+ const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
+ if(!db||!user) return; const id=await user.id(); if(!id) return;
+ const path='data/users/'+id;
+ store={add:n=>db.doc(path+'/'+n.id).set(n),del:i=>db.doc(path+'/'+i).delete()};
+ db.collection(path).onSnapshot(s=>{notes=s.docs.map(d=>d.data()).sort((a,b)=>b.at-a.at);renderNotes()},()=>{});
+}catch(e){store=null}})();
+/* 나의 노트를 열면 쿠키·버튼·칩은 숨기고 노트만 보여 줌 */
+nbtn.addEventListener('click',()=>{const open=nsec.hidden;nsec.hidden=!open;document.body.classList.toggle('notes-mode',open);nbtn.setAttribute('aria-expanded',open);renderNotes();window.scrollTo({top:0,behavior:'smooth'})});
+box.addEventListener('click',async e=>{
+ const mb=e.target.closest('.memo-btn');
+ if(mb){const m=mb.closest('.cc').querySelector('.memo');m.hidden=!m.hidden;mb.setAttribute('aria-expanded',!m.hidden);if(!m.hidden)m.querySelector('textarea').focus();return}
+ const sv=e.target.closest('.save'); if(!sv) return;
+ const card=sv.closest('.cc'), ta=card.querySelector('textarea'), ok=card.querySelector('.ok'), memo=ta.value.trim();
+ if(!memo){ok.textContent='메모를 먼저 적어 주세요.';ta.focus();return}
+ sv.disabled=true;
+ try{await addNote({...noteOf(shown[+card.dataset.n]),memo,at:Date.now()});ta.value='';ok.textContent='나의 노트에 저장했어요.'}
+ catch(err){ok.textContent='저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.'}
+ sv.disabled=false;
+});
+shuffle(); draw();
+}
+</script>

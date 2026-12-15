@@ -1,0 +1,12 @@
+{
+  "name": "quote-cookie-threads",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "render": "node scripts/post.mjs --dry-run",
+    "post": "node scripts/post.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.66.0"
+  }
+}

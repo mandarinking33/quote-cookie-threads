@@ -1,0 +1,36 @@
+name: Threads 토큰 연장
+# 처음 한 번: 짧은 토큰(1시간)을 60일짜리로 바꾼다 (THREADS_APP_SECRET 필요).
+# 그 뒤 매달 1일, 15일: 60일짜리 토큰을 다시 60일로 연장한다.
+# 새 토큰을 저장하려면 GH_PAT(이 저장소의 Secrets 쓰기 권한이 있는 토큰)가 필요하다.
+on:
+  schedule:
+    - cron: '0 1 1,15 * *'
+  workflow_dispatch:
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 토큰 연장하고 저장
+        env:
+          THREADS_TOKEN: ${{ secrets.THREADS_TOKEN }}
+          APP_SECRET: ${{ secrets.THREADS_APP_SECRET }}
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          RES=$(curl -sG https://graph.threads.net/refresh_access_token \
+            --data-urlencode grant_type=th_refresh_token \
+            --data-urlencode "access_token=$THREADS_TOKEN")
+          NEW=$(echo "$RES" | jq -r '.access_token // empty')
+          if [ -z "$NEW" ] && [ -n "$APP_SECRET" ]; then
+            echo "연장이 안 돼서 짧은 토큰을 60일짜리로 바꿔 볼게요."
+            RES=$(curl -sG https://graph.threads.net/access_token \
+              --data-urlencode grant_type=th_exchange_token \
+              --data-urlencode "client_secret=$APP_SECRET" \
+              --data-urlencode "access_token=$THREADS_TOKEN")
+            NEW=$(echo "$RES" | jq -r '.access_token // empty')
+          fi
+          if [ -z "$NEW" ]; then echo "실패: $(echo "$RES" | jq -c '.error // .')"; exit 1; fi
+          echo "::add-mask::$NEW"
+          gh secret set THREADS_TOKEN --repo "$REPO" --body "$NEW"
+          echo "토큰을 저장했어요. 앞으로 $(( $(echo "$RES" | jq -r .expires_in) / 86400 ))일 동안 유효해요."

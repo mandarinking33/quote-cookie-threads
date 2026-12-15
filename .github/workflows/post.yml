@@ -1,0 +1,54 @@
+name: Threads 명언 카드 게시
+on:
+  schedule:
+    # 한국 시간 아침 7시, 밤 9시 (GitHub 예약 실행은 몇 분~20분 늦을 수 있어 5분 일찍 잡음)
+    - cron: '55 21 * * *'
+    - cron: '55 11 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '게시하지 않고 이미지만 만들어 보기'
+        type: boolean
+        default: false
+      pick:
+        description: '특정 카드 지정 (예: q:20, 비우면 무작위)'
+        required: false
+permissions:
+  contents: write
+concurrency:
+  group: threads-post
+  cancel-in-progress: false
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: 한글 글꼴
+        run: sudo apt-get install -y -qq fonts-noto-cjk >/dev/null
+      - name: git 사용자
+        run: |
+          git config user.name "quote-cookie-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: 카드 고르고 게시
+        env:
+          THREADS_TOKEN: ${{ secrets.THREADS_TOKEN }}
+          CHROME_PATH: /usr/bin/google-chrome
+          DRY: ${{ inputs.dry_run }}
+          PICK: ${{ inputs.pick }}
+        run: |
+          ARGS=""
+          if [ "$DRY" = "true" ]; then ARGS="--dry-run"; fi
+          if [ -n "$PICK" ]; then ARGS="$ARGS --pick=$PICK"; fi
+          node scripts/post.mjs $ARGS
+      - name: 미리보기 이미지 보관
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: card
+          path: images/*.png
+          if-no-files-found: ignore
