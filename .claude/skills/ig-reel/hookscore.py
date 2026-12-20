@@ -32,9 +32,13 @@ Usage
 
 import argparse
 import json
+import os
 import re
 import statistics
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ko_text  # noqa: E402
 
 WORD_RE = re.compile(r"[A-Za-z0-9$%'’-]+")
 NUMBER_RE = re.compile(
@@ -210,18 +214,260 @@ def check_address(text):
     return 35.0, "third person, nobody in the room"
 
 
+# --------------------------------------------------------------------------
+# Korean hooks
+#
+# Same five properties, read the Korean way. Any Hangul in the line switches
+# to these checks. Length is counted in spoken syllables, not words. Particles
+# and verb endings stick to the word, so the word lists below are stems
+# matched at the start of each chunk (어절), not whole words. Korean has no
+# capital letters, so the names that count as specific are the Latin ones
+# ("GPT", "Notion") plus numbers and money.
+#
+# The scorer was tuned on the English hooks the original author tested, not on
+# a measured set of Korean hooks. Treat the Korean scores as the same rough
+# filter: it catches greetings, preambles, lines with nothing concrete in
+# them and lines too long to say in three seconds. It does not predict views.
+# --------------------------------------------------------------------------
+
+KO_SPS = ko_text.DEFAULT_SPS
+KO_LEN_MIN, KO_LEN_MAX = 9, 22     # syllables: about 1.5 to 3.7 seconds
+KO_SCREEN_CHARS = 32               # two lines of big Korean on-screen text
+
+# Native-Korean numbers, said as their own chunk ("세 번", "두 배"). "한" is
+# left out on purpose, like "one" in English: it is filler more often than
+# it is a count.
+KO_NUMBER_TOKENS = {
+    "두", "세", "열", "스무", "두배", "세배", "열배",
+}
+KO_NUMBER_STEMS = (
+    "다섯", "여섯", "일곱", "여덟", "아홉", "스물", "서른", "마흔", "쉰",
+    "하루", "이틀", "사흘", "나흘", "일주일", "절반", "반값", "두 배",
+)
+# Sino-Korean figures written out: 천만 원, 삼백 명, 오십 퍼센트.
+KO_FIGURE_RE = re.compile(
+    r"[일이삼사오육칠팔구십]*[십백천만억조]\s?"
+    r"(?:원|명|개|번|배|년|시간|분|초|일|달|개월|주|퍼센트|프로|평|건|살|권)")
+KO_MONEY_STEMS = (
+    "달러", "연봉", "월급", "시급", "매출", "수익", "순익", "월세", "전세",
+    "보증금", "대출", "적자", "흑자", "퍼센트", "이자", "세금", "수수료", "통장",
+)
+KO_PRICE_RE = re.compile(r"(?:\d|[백천만억])\s?(?:원|달러|불)|\$\s?\d|\d\s?(?:%|퍼센트|프로)")
+KO_PROPER_RE = re.compile(r"\b(?:[A-Z][A-Za-z0-9]+|[A-Z]{2,})\b")
+
+# Things on the line. Matched at the start of a chunk: "날렸습니다" starts
+# with "날렸", "실수를" starts with "실수".
+KO_STAKES = (
+    "잃", "날렸", "날린", "날려", "망했", "망한", "망하", "망쳤", "망치", "실수",
+    "손해", "손실", "후회", "절대", "아무도", "그만", "멈추", "멈춰", "퇴사",
+    "잘렸", "잘린", "해고", "빚", "적자", "사기", "거짓", "진실", "비밀",
+    "숨겨", "숨긴", "몰랐", "몰라", "모르", "착각", "위험", "경고", "실패",
+    "낭비", "버렸", "버린", "대신", "하지만", "그런데", "근데", "오직", "이미",
+    "아직도", "무료", "공짜", "처음", "최악", "금지", "불법", "틀렸", "틀린",
+    "잘못", "문제", "반대로", "결국", "없이", "없는", "없었", "없어", "없습",
+    "없다", "포기", "탈락", "거절", "속았", "속지", "함정", "벌금", "소송",
+    "놓치", "놓쳤", "줄였", "줄인", "아꼈", "아낀", "벌었", "번 돈", "이겼",
+    "망가", "끝났", "끝장", "안했", "안해", "안돼", "안된", "안 돼", "못했",
+    "못해", "못하", "못한", "그만둔", "그만뒀", "대부분", "아무리", "제발",
+    "진짜 이유", "오히려", "망설", "늦었", "늦기",
+)
+KO_STAKES_NOT = ("이미지", "문제집", "처음처럼")
+KO_STAKES_TOKENS = {"안", "못", "왜", "vs"}
+KO_STAKES_PHRASES = ("지 마", "지마", "지 않", "지않", "지 못", "지못", "면 안")
+
+# Openers that spend the first second saying nothing.
+KO_WEAK_OPENERS = (
+    "안녕", "여러분", "오늘", "그래서", "그러니까", "사실", "솔직히", "혹시",
+    "일단", "우선", "다들", "이번", "그냥", "아무튼", "지금부터", "저번에",
+    "음", "어", "자", "뭐", "요즘", "제가 오늘", "저는 오늘", "이 영상",
+)
+
+KO_VIEWER_STEMS = ("당신", "너는", "너도", "너의", "너를", "너한테", "너만",
+                   "네가", "니가", "여러분", "님들", "분들")
+KO_VIEWER_TOKENS = {"너", "분", "분은", "분이라면", "분께"}
+KO_VIEWER_QUESTION = ("나요", "세요", "셨나요", "까요", "습니까", "니까", "죠")
+KO_IMPERATIVE_ENDINGS = ("마세요", "하세요", "보세요", "주세요", "두세요", "세요",
+                         "십시오", "하지마", "마라", "해라", "봐라", "해봐", "하자")
+KO_SELF_TOKENS = {
+    "저", "저는", "제가", "저도", "제", "저를", "저한테", "저의", "제게",
+    "나", "나는", "내가", "나도", "내", "나를", "나한테", "내게",
+    "우리", "우리는", "우리가", "우리도", "저희", "저희는", "저희가", "저희도",
+}
+
+KO_DEALBREAKERS = [
+    (re.compile(r"^\s*(?:스크롤\s*(?:멈|내리지)|넘기지\s*마)"),
+     "Opens with \"stop scrolling\" (스크롤 멈춰). Asking for attention proves you have not earned it."),
+    (re.compile(r"(?:이번|오늘|이)\s*영상|영상에서|알려\s*드릴게|알려\s*드리겠|보여\s*드릴게|"
+                r"보여\s*드리겠|소개해\s*드릴게|소개해\s*드리겠|준비했습니다|준비해\s*봤"),
+     "Video preamble (\"이번 영상에서...\", \"알려드릴게요\"). Delete it and open on the payoff."),
+    (re.compile(r"^\s*(?:안녕|반갑|여러분\s*안녕|하이\b|헬로)"),
+     "Greeting (안녕하세요). Nobody came to the feed to be greeted."),
+    (HASHTAG_RE,
+     "Hashtag in the hook. Hashtags belong at the bottom of the caption, if anywhere."),
+    (EMOJI_RE,
+     "Emoji in the hook. On-screen text at hook size has room for words or for an emoji, not both."),
+]
+
+
+def _has_past_tense(token):
+    """A verb in the past tense: a Hangul syllable ending in ㅆ (했, 렸, 았...).
+    A Korean line with no subject and a past-tense verb is the speaker
+    talking about themselves: "1,800만 원을 날렸습니다" is "I lost..."."""
+    for ch in token:
+        code = ord(ch) - 0xAC00
+        if 0 <= code <= 11171 and code % 28 == 20:
+            return True
+    return False
+
+
+def _ko_starts(token, stems, not_=()):
+    return any(token.startswith(s) for s in stems) and not any(token.startswith(n) for n in not_)
+
+
+def _ko_is_stake(token):
+    return (token in KO_STAKES_TOKENS or token.lower() in STAKES
+            or _ko_starts(token, KO_STAKES, KO_STAKES_NOT))
+
+
+def _ko_concrete(token):
+    return (bool(re.match(r"\$?\d", token)) or token in KO_NUMBER_TOKENS
+            or _ko_starts(token, KO_NUMBER_STEMS + KO_MONEY_STEMS)
+            or bool(KO_FIGURE_RE.match(token)) or bool(KO_PROPER_RE.fullmatch(token))
+            or token.lower() in SPOKEN_NUMBERS or token.lower() in MONEY_WORDS)
+
+
+def ko_check_length(text):
+    syl = ko_text.syllables(text)
+    lat = len(ko_text.latin_words(text))
+    units = syl + lat * 2                 # an English word is about two syllables
+    secs = ko_text.spoken_seconds(text, 2.75, KO_SPS)
+    chars = len(text.strip())
+    if KO_LEN_MIN <= units <= KO_LEN_MAX:
+        score = 100.0
+    elif units < KO_LEN_MIN:
+        score = clamp(100 - (KO_LEN_MIN - units) * 10)
+    else:
+        score = clamp(100 - (units - KO_LEN_MAX) * 6)
+    if chars > KO_SCREEN_CHARS:
+        score -= 12
+    return clamp(score), (f"{units} syllables, {chars} chars, ~{secs:.1f}s spoken "
+                          f"(want {KO_LEN_MIN}-{KO_LEN_MAX} syllables)")
+
+
+def ko_check_specificity(text):
+    found = []
+    for m in DIGITS_FIGURE_RE.finditer(text):
+        found.append(m.group(0).strip())
+    for t in ko_text.tokens(text):
+        if re.match(r"\$?\d", t):
+            continue                      # already counted as a figure above
+        if _ko_concrete(t):
+            found.append(t)
+    for m in KO_FIGURE_RE.finditer(text):
+        if not any(m.group(0).strip() in f for f in found):
+            found.append(m.group(0).strip())
+    for phrase in ("두 배", "세 배", "열 배", "한 달", "한 번도"):
+        if phrase in text and phrase not in found:
+            found.append(phrase)
+    hits = len(found)
+    score = 15.0 if hits == 0 else clamp(45 + hits * 30)
+    return score, (f"{hits} concrete marker(s)" + (f": {', '.join(found[:4])}" if found else
+                   " - no number, no name, nothing checkable"))
+
+
+DIGITS_FIGURE_RE = re.compile(
+    r"\$\s?\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s?(?:[천만억조]+)?\s?"
+    r"(?:원|달러|명|개|번|배|년|시간|분|초|일|달|개월|주|퍼센트|프로|%|평|건|살|권|k|x)?")
+
+
+def ko_check_stakes(text):
+    markers = []
+    for t in ko_text.tokens(text):
+        if _ko_is_stake(t):
+            markers.append(t)
+    for p in KO_STAKES_PHRASES:
+        if p in text:
+            markers.append(p.strip())
+    if KO_PRICE_RE.search(text):
+        markers.append("a price")
+    markers = list(dict.fromkeys(markers))
+    n = len(markers)
+    score = {0: 20.0, 1: 70.0}.get(n, 100.0)
+    return clamp(score), (f"{n} tension marker(s)" + (f": {', '.join(markers[:4])}" if markers
+                          else " - nothing is at stake in this line"))
+
+
+def ko_check_frontload(text):
+    toks = ko_text.tokens(text)
+    if not toks:
+        return 0.0, "empty"
+    opener = " ".join(toks[:2])
+    penalty, hit_opener = 0, None
+    for weak in KO_WEAK_OPENERS:
+        if (" " in weak and opener.startswith(weak)) or toks[0] == weak or (
+                len(weak) >= 2 and toks[0].startswith(weak)):
+            penalty, hit_opener = 30, weak
+            break
+    payload = None
+    for i, t in enumerate(toks):
+        if _ko_is_stake(t) or _ko_concrete(t):
+            payload = i
+            break
+    # Korean chunks carry more than an English word, so the windows are
+    # tighter: chunk 3 in Korean is about word 5 in English.
+    if payload is None:
+        base, where = 30.0, "no payload word anywhere in the line"
+    elif payload <= 2:
+        base, where = 100.0, f"payload at chunk {payload + 1}"
+    elif payload <= 4:
+        base, where = 70.0, f"payload at chunk {payload + 1}, could move forward"
+    else:
+        base, where = 40.0, f"payload at chunk {payload + 1}, too late"
+    return clamp(base - penalty), where + (f"; weak opener \"{hit_opener}\"" if hit_opener else "")
+
+
+def ko_check_address(text):
+    toks = ko_text.tokens(text)
+    stripped = text.strip().rstrip(".!… ")
+    for t in toks:
+        if t in KO_VIEWER_TOKENS or _ko_starts(t, KO_VIEWER_STEMS) or (
+                len(t) > 2 and t.endswith("라면") and not t.startswith("라면")):
+            return 100.0, f"speaks to the viewer (\"{t}\")"
+    if stripped.endswith("?") and toks and toks[-1].endswith(KO_VIEWER_QUESTION):
+        return 100.0, "asks the viewer a question"
+    if toks and any(t.endswith(KO_IMPERATIVE_ENDINGS) for t in toks):
+        return 90.0, "imperative (\"~하세요\", \"~하지 마세요\")"
+    if toks and toks[0].lower() in IMPERATIVES:
+        return 90.0, f"imperative opener (\"{toks[0]}\")"
+    if any(t in KO_SELF_TOKENS for t in toks):
+        return 70.0, "first person, no viewer named"
+    if any(_has_past_tense(t) for t in toks):
+        return 70.0, "first person implied (past tense, no subject), no viewer named"
+    return 35.0, "third person, nobody in the room"
+
+
 CHECKS = ["LENGTH", "SPECIFICITY", "STAKES", "FRONTLOAD", "ADDRESS"]
 
 
 def run(text):
-    results = {
-        "LENGTH": check_length(text),
-        "SPECIFICITY": check_specificity(text),
-        "STAKES": check_stakes(text),
-        "FRONTLOAD": check_frontload(text),
-        "ADDRESS": check_address(text),
-    }
-    flags = [msg for pattern, msg in DEALBREAKERS if pattern.search(text)]
+    if ko_text.has_hangul(text):
+        results = {
+            "LENGTH": ko_check_length(text),
+            "SPECIFICITY": ko_check_specificity(text),
+            "STAKES": ko_check_stakes(text),
+            "FRONTLOAD": ko_check_frontload(text),
+            "ADDRESS": ko_check_address(text),
+        }
+        flags = [msg for pattern, msg in KO_DEALBREAKERS if pattern.search(text)]
+    else:
+        results = {
+            "LENGTH": check_length(text),
+            "SPECIFICITY": check_specificity(text),
+            "STAKES": check_stakes(text),
+            "FRONTLOAD": check_frontload(text),
+            "ADDRESS": check_address(text),
+        }
+        flags = [msg for pattern, msg in DEALBREAKERS if pattern.search(text)]
     scores = [results[c][0] for c in CHECKS]
     # The weakest property caps the hook, same logic as detect.py: one bad
     # property is enough for the thumb to keep moving.

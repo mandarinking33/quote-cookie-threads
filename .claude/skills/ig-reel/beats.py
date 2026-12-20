@@ -13,18 +13,27 @@ are close enough to plan an edit and not a substitute for recording it. Set
 your own rate with --wpm once you have timed yourself reading a script out
 loud: most people land between 150 and 200, and the default here is 165.
 
+Korean scripts are timed in syllables instead (any Hangul in the script
+switches over): about 6 syllables a second by default, set with --sps.
+
 Usage
   python3 beats.py script.txt
   python3 beats.py script.txt --target 30
   python3 beats.py script.txt --wpm 185 --target 45
   pbpaste | python3 beats.py -
   python3 beats.py script.txt --json
+  python3 beats.py script_ko.txt --sps 6.5 --target 30
 """
 
 import argparse
 import json
+import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ko_text  # noqa: E402
+from hookscore import _ko_concrete  # noqa: E402
 
 WORD_RE = re.compile(r"[A-Za-z0-9$%'’-]+")
 SENT_RE = re.compile(r"[^.!?]+[.!?]*")
@@ -41,10 +50,53 @@ HOOK_WINDOW = 3.0        # seconds. Past this, the thumb has already decided.
 MAX_BEAT = 4.0           # seconds on one idea with no change on screen.
 ABSTRACT_RUN = 3         # beats in a row with nothing checkable in them.
 
+# Korean words too common to count as a loop when the last line repeats them.
+KO_STOPWORDS = {
+    "그", "이", "저", "것", "거", "게", "수", "더", "또", "꼭", "잘", "좀", "다",
+    "너무", "정말", "진짜", "그냥", "이제", "지금", "그리고", "그래서", "하지만",
+    "있", "없", "하", "되", "제", "저는", "제가", "나", "내", "우리", "여러분",
+}
+
 
 def words(text):
     # "$18,000" is one word when it is spoken, so it is one word here too.
     return WORD_RE.findall(re.sub(r"(?<=\d),(?=\d)", "", text))
+
+
+def seconds(text, wps, sps, korean):
+    """How long a line takes to say."""
+    if korean:
+        return ko_text.spoken_seconds(text, wps, sps)
+    return len(words(text)) / wps
+
+
+def count_units(text, korean):
+    """Words for English, spoken syllables for Korean."""
+    if korean:
+        return ko_text.syllables(text) + len(ko_text.latin_words(text))
+    return len(words(text))
+
+
+def loop_terms(text, korean):
+    if not korean:
+        return {w.lower() for w in words(text) if w.lower() not in STOPWORDS}
+    out = set()
+    for t in ko_text.tokens(text):
+        st = ko_text.stem(t).lower()
+        if ko_text.has_hangul(st):
+            if len(st) >= 2 and st not in KO_STOPWORDS:
+                out.add(st)
+        elif st not in STOPWORDS:
+            out.add(st.replace(",", ""))
+    return out
+
+
+def concrete_count(text, korean):
+    n = len(CONCRETE_RE.findall(text))
+    if korean:
+        n += sum(1 for t in ko_text.tokens(text)
+                 if not re.match(r"\$?\d", t) and _ko_concrete(t))
+    return n
 
 
 def pretty(token):
@@ -57,13 +109,13 @@ def tc(seconds):
     return f"{int(m)}:{s:04.1f}"
 
 
-def split_beats(raw, wps):
+def split_beats(raw, wps, sps=ko_text.DEFAULT_SPS, korean=False):
     """One line is one beat, unless a line is too long to be one."""
     beats = []
     for line in [l.strip() for l in raw.splitlines()]:
         if not line:
             continue
-        if len(words(line)) / wps <= MAX_BEAT * 1.5:
+        if seconds(line, wps, sps, korean) <= MAX_BEAT * 1.5:
             beats.append(line)
             continue
         # Long paragraph: break it at sentence ends so the timings mean
@@ -72,7 +124,7 @@ def split_beats(raw, wps):
         buf = ""
         for part in parts:
             candidate = (buf + " " + part).strip()
-            if buf and len(words(candidate)) / wps > MAX_BEAT:
+            if buf and seconds(candidate, wps, sps, korean) > MAX_BEAT:
                 beats.append(buf)
                 buf = part
             else:
@@ -82,23 +134,26 @@ def split_beats(raw, wps):
     return beats
 
 
-def analyse(raw, wpm=165, target=None):
+def analyse(raw, wpm=165, target=None, sps=ko_text.DEFAULT_SPS):
     wps = wpm / 60.0
-    beats = split_beats(raw, wps)
+    korean = ko_text.has_hangul(raw)
+    unit = "syllables" if korean else "words"
+    rate = sps if korean else wps          # units per second
+    beats = split_beats(raw, wps, sps, korean)
     if not beats:
         return None
 
     rows, clock = [], 0.0
     for i, text in enumerate(beats):
-        n = len(words(text))
-        dur = n / wps
+        n = count_units(text, korean)
+        dur = seconds(text, wps, sps, korean)
         rows.append({
             "n": i + 1,
             "start": round(clock, 2),
             "dur": round(dur, 2),
             "words": n,
             "text": text,
-            "concrete": len(CONCRETE_RE.findall(text)),
+            "concrete": concrete_count(text, korean),
             "label": "",
             "flags": [],
         })
@@ -119,7 +174,7 @@ def analyse(raw, wpm=165, target=None):
     if rows[0]["dur"] > HOOK_WINDOW:
         rows[0]["flags"].append(f"hook runs {rows[0]['dur']:.1f}s, past the {HOOK_WINDOW:.0f}s mark")
         notes.append(f"Beat 1 takes {rows[0]['dur']:.1f}s to say. Cut it to "
-                     f"{int(HOOK_WINDOW * wps)} words or fewer, or the hook lands after "
+                     f"{int(HOOK_WINDOW * rate)} {unit} or fewer, or the hook lands after "
                      "the decision has been made.")
     if rows[0]["concrete"] == 0:
         notes.append("Beat 1 has no number and no name in it. Hooks without something "
@@ -146,9 +201,14 @@ def analyse(raw, wpm=165, target=None):
             run, start = 0, None
 
     # Does the last line hand you back to the first one?
-    first = {w.lower() for w in words(rows[0]["text"]) if w.lower() not in STOPWORDS}
-    last = {w.lower() for w in words(rows[-1]["text"]) if w.lower() not in STOPWORDS}
-    loop = sorted(pretty(w) for w in first & last)
+    first = loop_terms(rows[0]["text"], korean)
+    last = loop_terms(rows[-1]["text"], korean)
+    shared = first & last
+    if korean:                             # "계약서" and "계약서는" are the same word
+        shared |= {a for a in first for b in last
+                   if ko_text.has_hangul(a) and (a.startswith(b) or b.startswith(a))
+                   and min(len(a), len(b)) >= 2}
+    loop = sorted(pretty(w) for w in shared)
     if loop:
         notes.append(f"Loops: the last beat repeats \"{', '.join(loop[:3])}\" from the hook. "
                      "Second watches are free reach.")
@@ -161,13 +221,15 @@ def analyse(raw, wpm=165, target=None):
         if abs(delta) <= target * 0.1:
             notes.append(f"Length is on target ({total:.1f}s against {target}s).")
         elif delta > 0:
-            notes.append(f"{delta:.1f}s over target. Cut about {int(delta * wps)} words.")
+            notes.append(f"{delta:.1f}s over target. Cut about {int(delta * rate)} {unit}.")
         else:
-            notes.append(f"{-delta:.1f}s under target. Either add {int(-delta * wps)} words "
+            notes.append(f"{-delta:.1f}s under target. Either add {int(-delta * rate)} {unit} "
                          "or shoot it short. Short is usually right.")
 
     return {
         "wpm": wpm, "target": target,
+        "language": "ko" if korean else "en", "sps": sps if korean else None,
+        "unit": unit,
         "total_seconds": round(total, 2),
         "total_words": sum(r["words"] for r in rows),
         "beats": rows,
@@ -176,8 +238,9 @@ def analyse(raw, wpm=165, target=None):
 
 
 def render(a, out=sys.stdout):
-    head = (f"BEAT SHEET  ·  {a['total_words']} words  ·  ~{a['total_seconds']:.1f}s "
-            f"at {a['wpm']} wpm" + (f"  ·  target {a['target']}s" if a["target"] else ""))
+    rate = (f"{a['sps']:g} syllables/s" if a["language"] == "ko" else f"{a['wpm']:g} wpm")
+    head = (f"BEAT SHEET  ·  {a['total_words']} {a['unit']}  ·  ~{a['total_seconds']:.1f}s "
+            f"at {rate}" + (f"  ·  target {a['target']}s" if a["target"] else ""))
     print("\n" + head, file=out)
     print("=" * max(len(head), 72), file=out)
     for r in a["beats"]:
@@ -195,12 +258,14 @@ def main():
     ap = argparse.ArgumentParser(description="Time a Reel script into a beat sheet.")
     ap.add_argument("input", nargs="?", default="-", help="script file, or - for stdin")
     ap.add_argument("--wpm", type=float, default=165, help="speaking rate (default 165)")
+    ap.add_argument("--sps", type=float, default=ko_text.DEFAULT_SPS,
+                    help=f"Korean syllables per second (default {ko_text.DEFAULT_SPS:g})")
     ap.add_argument("--target", type=float, help="target length in seconds")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
 
     raw = sys.stdin.read() if args.input == "-" else open(args.input, encoding="utf-8").read()
-    a = analyse(raw, wpm=args.wpm, target=args.target)
+    a = analyse(raw, wpm=args.wpm, target=args.target, sps=args.sps)
     if not a:
         print("empty script", file=sys.stderr)
         sys.exit(2)

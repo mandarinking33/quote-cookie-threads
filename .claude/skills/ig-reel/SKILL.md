@@ -22,6 +22,13 @@ python3 hookscore.py --hook "one line"      # score a single one
 python3 beats.py script.txt --target 30     # timed beat sheet before you shoot
 ```
 
+Both tools read Korean too. Any Hangul in a line switches it to Korean rules:
+length in spoken syllables (9-22 for a hook, about 6 syllables a second;
+`beats.py --sps` sets your own rate), particles and verb endings handled,
+Korean greetings and preambles ("안녕하세요", "이번 영상에서는", "알려드릴게요")
+flagged as dealbreakers. Write Korean hooks and scripts in Korean and score
+them as they are; do not translate them to English to score them.
+
 ## Before you write
 
 1. Read `~/.claude/instagram/voice.md` if it exists. That is the user's voice
