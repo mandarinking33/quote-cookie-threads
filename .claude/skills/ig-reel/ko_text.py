@@ -22,6 +22,7 @@ import re
 HANGUL_RE = re.compile(r"[가-힣]")
 LATIN_WORD_RE = re.compile(r"[A-Za-z][A-Za-z'’-]*")
 DIGITS_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
+MINUS_RE = re.compile(r"(?:^|(?<=[\s(]))[-−]\d")
 PUNCT = " \t\"'“”‘’`.,!?;:()[]{}<>「」『』《》〈〉…·~-—–/\\|*"
 
 DEFAULT_SPS = 6.0        # Korean syllables per second, spoken on a Reel
@@ -62,10 +63,14 @@ def stem(token):
 
 def number_syllables(digits):
     """Roughly how many syllables a figure takes to say in Korean.
-    1,800 -> 천팔백 (3), 18,000 -> 만팔천 (3), 30 -> 삼십 (2)."""
-    d = digits.replace(",", "").split(".")[0]
-    nonzero = sum(1 for c in d if c != "0")
-    return max(1, round(nonzero * 1.6))
+    1,800 -> 천팔백 (3), 18,000 -> 만팔천 (3), 30 -> 삼십 (2),
+    65.6 -> 육십오 점 육 (5): each decimal digit is read out, plus "점"."""
+    whole, _, frac = digits.replace(",", "").partition(".")
+    nonzero = sum(1 for c in whole if c != "0")
+    n = max(1, round(nonzero * 1.6))
+    if frac:
+        n += 1 + len(frac)
+    return n
 
 
 def syllables(text):
@@ -73,6 +78,8 @@ def syllables(text):
     n = len(HANGUL_RE.findall(text))
     for m in DIGITS_RE.findall(text):
         n += number_syllables(m)
+    n += 4 * len(MINUS_RE.findall(text))          # "-65%" is read 마이너스
+    n += 3 * len(re.findall(r"\d\s?%", text))     # "%" is read 퍼센트
     return n
 
 
