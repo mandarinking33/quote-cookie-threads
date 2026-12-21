@@ -1,2 +1,7 @@
 node_modules/
 site/card.html
+shorts/work/**
+!shorts/work/*/
+!shorts/work/*/plan.json
+__pycache__/
+!shorts/work/.gitkeep
